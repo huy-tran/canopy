@@ -4,6 +4,8 @@ All notable changes to Canopy are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-09
+
 - Canopy tells you when a deployment is held for your approval, such as a release waiting on the production environment. It checks every 5 minutes, counts them on the GitHub button, and reminds you while any are left. The GitHub window has a new Approvals section to approve or reject each one, with an optional comment. Turn the notification off in Settings > Notifications.
 
 ## [0.35.1] - 2026-11-26
@@ -365,6 +367,7 @@ First release.
 - Command palette, rebindable shortcuts, light and dark themes, font and terminal settings.
 - Automatic updates from GitHub releases.
 
+[0.36.0]: https://github.com/huy-tran/canopy/releases/tag/v0.36.0
 [0.35.1]: https://github.com/huy-tran/canopy/releases/tag/v0.35.1
 [0.35.0]: https://github.com/huy-tran/canopy/releases/tag/v0.35.0
 [0.34.2]: https://github.com/huy-tran/canopy/releases/tag/v0.34.2
