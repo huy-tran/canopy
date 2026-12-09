@@ -57,6 +57,8 @@ const api: CanopyApi = {
     world: inv('gh:world'),
     cachedWorld: inv('gh:cachedWorld'),
     rateLimit: inv('gh:rateLimit'),
+    approvals: inv('gh:approvals'),
+    approveDeploy: inv('gh:approveDeploy'),
     runs: inv('gh:runs'),
     search: inv('gh:search'),
     pull: inv('gh:pull'),

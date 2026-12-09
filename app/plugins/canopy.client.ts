@@ -263,6 +263,7 @@ export default defineNuxtPlugin({
       // A review request: the GitHub window, on that PR when the notification was about one.
       const [kind, url] = sid.split('|')
       if (kind !== GH_NOTIFY) return ui.focusSession(sid)
+      if (url === GH_APPROVALS) return ui.openGithub({ go: 'approvals' })
       ui.openGithub({ go: 'reviews', pull: url || undefined })
     })
     api.sys.onNotifyAction?.((sid, key) => ui.answer(sid, key))

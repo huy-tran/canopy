@@ -34,6 +34,8 @@ const browserFallback: CanopyApi = {
   gh: {
     reviews: async () => ({ ok: false, prs: [], error: 'Needs the desktop app.', problem: 'other' }),
     world: async () => ({ repos: [], pulls: [], runs: [], at: Date.now(), error: 'Needs the desktop app.', problem: 'other' }),
+    approvals: async () => ({ ok: false, approvals: [], error: 'Needs the desktop app.', problem: 'other' }),
+    approveDeploy: async () => ({ ok: false, error: 'Needs the desktop app.' }),
     runs: async () => [],
     cachedWorld: none,
     rateLimit: none,

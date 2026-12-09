@@ -208,6 +208,20 @@ export interface GhRunDetail {
   jobs: { id: number; name: string; state: GhRun['state']; startedAt: number; completedAt: number; url: string; steps: { n: number; name: string; state: GhRun['state'] }[] }[]
 }
 
+/** A workflow run held for the user's approval before it deploys to a protected environment. */
+export interface DeployApproval {
+  repo: string
+  runId: number
+  runUrl: string
+  workflow: string
+  title: string
+  branch: string
+  /** The protected environments the run is waiting to deploy to. */
+  environments: { id: number; name: string }[]
+  /** When the run started waiting. */
+  createdAt: number
+}
+
 /** An open Dependabot alert. */
 export interface GhAlert {
   repo: string
@@ -429,6 +443,8 @@ export interface Prefs {
   reviewNotify: boolean
   /** Remind again every this many minutes while reviews are still waiting; 0 is off. */
   reviewRemind: number
+  /** Notify when a deployment is held for the user's approval. */
+  approvalNotify: boolean
   /** Repos (owner/name) GitHub HQ and the GitHub window leave out; review requests from them still come through. */
   ghHidden?: string[]
   /** Ask for a TOTP code before the AWS window reaches AWS, as aws-tui does (on unless turned off). */

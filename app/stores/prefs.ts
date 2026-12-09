@@ -38,6 +38,7 @@ export const DEFAULT_PREFS: Prefs = {
   summonKey: 'Ctrl+Space',
   reviewNotify: true,
   reviewRemind: 60,
+  approvalNotify: true,
   showMetrics: true,
   awsTotp: true,
   awsUnlockHours: 4,

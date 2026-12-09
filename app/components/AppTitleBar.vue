@@ -24,11 +24,12 @@ const liveSsh = computed(() => ui.badge.ssh)
 const sshTitle = computed(() => `SSH connections (${prefs.kl('ssh')})${liveSsh.value ? `: ${liveSsh.value} open` : ''}`)
 const ghTitle = computed(() => {
   const n = R.prs.length
-  const waiting = R.problem === 'missing'
+  const deploys = R.approvals.length ? ` · ${R.approvals.length} deployment${R.approvals.length === 1 ? '' : 's'} waiting for your approval` : ''
+  const waiting = deploys + (R.problem === 'missing'
     ? ' · review notifications are off: the GitHub CLI (gh) isn\'t installed'
     : R.problem === 'auth'
       ? ' · review notifications are off: run gh auth login'
-      : R.error ? ` · could not check reviews: ${R.error}` : n ? ` · ${n} waiting for your review` : ''
+      : R.error ? ` · could not check reviews: ${R.error}` : n ? ` · ${n} waiting for your review` : '')
   return `GitHub (${prefs.kl('github')})${waiting}`
 })
 
@@ -146,7 +147,8 @@ const items = computed<DropdownMenuItem[][]>(() => [
     >
       <UIcon name="i-hugeicons-github" class="size-3.5" />GitHub
       <span v-if="R.problem" class="h-1.5 w-1.5 rounded-full bg-(--red)" />
-      <span v-else-if="R.prs.length" class="mono rounded-lg bg-(--ambf) px-1.5 text-[10.5px] font-bold text-[#131417]">{{ R.prs.length }}</span>
+      <span v-else-if="R.prs.length" class="mono rounded-lg bg-(--ambf) px-1.5 text-[10.5px] font-bold text-[#131417]">{{ R.prs.length + R.approvals.length }}</span>
+      <span v-else-if="R.approvals.length" class="mono rounded-lg bg-(--ambf) px-1.5 text-[10.5px] font-bold text-[#131417]">{{ R.approvals.length }}</span>
     </div>
 
     <div

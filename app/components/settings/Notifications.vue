@@ -24,7 +24,8 @@ const remind = computed({
     <SettingsToggle label="Skip the session I’m looking at" k="skipViewing" />
     <SettingsToggle label="When a plan limit is running out" sub="At 80% and 95% of the 5-hour and weekly limits." k="notifyLimit" />
     <SettingsToggle label="When someone requests my review" sub="Pull requests on GitHub, checked every 5 minutes with the gh CLI. Clicking opens the GitHub view." k="reviewNotify" />
-    <SettingsRow label="Remind me about waiting reviews" sub="Repeats while any pull request is still waiting for your review." wrap>
+    <SettingsToggle label="When a deployment needs my approval" sub="Workflow runs held on a protected environment, such as production. Clicking opens Approvals in the GitHub view." k="approvalNotify" />
+    <SettingsRow label="Remind me about waiting reviews" sub="Repeats while any pull request is still waiting for your review, or a deployment for your approval." wrap>
       <Seg v-model="remind" :items="REMIND" size="lg" />
     </SettingsRow>
     <SettingsToggle label="Play a sound" k="sound" />

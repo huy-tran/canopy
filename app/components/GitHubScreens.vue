@@ -17,6 +17,7 @@ const NAV = computed(() => {
     : (GW.world?.repos || []).reduce((n, r) => n + (r.alerts?.critical || 0), 0)
   const items: { id: GhTab; label: string; icon: string; count?: number; hot?: boolean }[] = [
     { id: 'reviews', label: 'Review requests', icon: 'i-hugeicons-user-check-01', count: G.reviews?.length ?? R.prs.length, hot: true },
+    { id: 'approvals', label: 'Approvals', icon: 'i-hugeicons-rocket-02', count: R.approvals.length || undefined, hot: true },
     { id: 'mine', label: 'My pull requests', icon: 'i-hugeicons-git-pull-request', count: G.mine?.length },
     { id: 'repos', label: 'Repos', icon: 'i-hugeicons-book-02' },
     { id: 'runs', label: 'Workflows', icon: 'i-hugeicons-workflow-square-10', count: live || undefined },
@@ -88,6 +89,7 @@ onBeforeUnmount(() => GW.stop())
     <GhRunDetail v-else-if="G.run" :id="G.run.id" :key="`${G.run.repo}#${G.run.id}`" :repo="G.run.repo" />
     <!-- Back from a PR or run opened here returns to the repo, read again. -->
     <GhRepoDetail v-else-if="G.repo" :key="G.repo" :name="G.repo" />
+    <GhApprovals v-else-if="G.tab === 'approvals'" />
     <GhRepoList v-else-if="G.tab === 'repos'" />
     <GhPullList
       v-else-if="G.tab === 'reviews' || G.tab === 'mine'"

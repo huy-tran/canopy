@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import type { GhProblem, ReviewRequest } from '#shared/types'
+import type { DeployApproval, GhProblem, ReviewRequest } from '#shared/types'
 
 /** How often gh is asked for pull requests waiting on the user's review. */
 const POLL_MS = 5 * 60_000
@@ -9,6 +9,8 @@ export const useReviewsStore = defineStore('reviews', () => {
   const prefsStore = usePrefsStore()
 
   const prs = ref<ReviewRequest[]>([])
+  /** Deployments held for the user's approval, longest-waiting first. */
+  const approvals = ref<DeployApproval[]>([])
   /** Why the last check failed, such as gh missing or signed out; empty when it worked. */
   const error = ref('')
   /** Set when gh is missing or signed out, which needs the user to fix; being offline is left out. */
@@ -29,7 +31,7 @@ export const useReviewsStore = defineStore('reviews', () => {
 
   const line = (p: ReviewRequest) => `${p.repo.split('/').pop()} #${p.number} · ${p.title}`
 
-  async function poll() {
+  async function pollReviews() {
     const r = await api.gh.reviews()
     if (!r.ok) {
       error.value = r.error || 'Could not reach GitHub.'
@@ -77,13 +79,58 @@ export const useReviewsStore = defineStore('reviews', () => {
     }
   }
 
+  let approvalsLoaded = false
+  let approvalsSeen = new Set<string>()
+  let approvalsToldAt = 0
+  const approvalKey = (a: DeployApproval) => `${a.repo}#${a.runId}`
+  const approvalLine = (a: DeployApproval) => `${a.repo.split('/').pop()} · ${a.environments.map(e => e.name).join(', ')} · ${a.title || a.workflow}`
+
+  /** Deployments waiting for the user to approve: a notification for each new one and a reminder while any are left. */
+  async function pollApprovals() {
+    const folders = [...new Set(useProjectsStore().projects.flatMap(p => p.repos.map(r => r.path)).filter(Boolean))]
+    // A plain copy: IPC can't send a reactive array.
+    const r = await api.gh.approvals(folders, [...(prefsStore.prefs.ghHidden || [])])
+    // A failed check keeps what was known; the review check already reports gh being missing or signed out.
+    if (!r.ok) return
+    const fresh = r.approvals.filter(a => !approvalsSeen.has(approvalKey(a)))
+    const first = !approvalsLoaded
+    approvalsLoaded = true
+    approvals.value = r.approvals
+    approvalsSeen = new Set(r.approvals.map(approvalKey))
+    const pr = prefsStore.prefs
+    const now = Date.now()
+    if (!r.approvals.length) {
+      approvalsToldAt = now
+      return
+    }
+    if (first || fresh.length) {
+      const list = first ? r.approvals : fresh
+      if (pr.approvalNotify) {
+        if (list.length <= 3) list.forEach(a => notify('Deployment waiting for your approval', approvalLine(a), GH_APPROVALS))
+        else notify(`${list.length} deployments waiting for your approval`, list.slice(0, 3).map(approvalLine).join('\n'), GH_APPROVALS)
+      }
+      approvalsToldAt = now
+      return
+    }
+    if (pr.approvalNotify && pr.reviewRemind > 0 && now - approvalsToldAt >= pr.reviewRemind * 60_000) {
+      const oldest = r.approvals[0]!
+      notify(`Still waiting for your approval: ${plural(r.approvals.length, 'deployment')}`, `Oldest: ${approvalLine(oldest)} · ${ago(now - oldest.createdAt)} ago`, GH_APPROVALS)
+      approvalsToldAt = now
+    }
+  }
+
+  /** Checks review requests and held deployments. */
+  async function poll() {
+    await Promise.all([pollReviews(), pollApprovals().catch(() => undefined)])
+  }
+
   function start() {
     if (timer) return
     setTimeout(poll, 10_000)
     timer = setInterval(poll, POLL_MS)
   }
 
-  return { prs, error, problem, poll, start }
+  return { prs, approvals, error, problem, poll, start }
 })
 
 function plural(n: number, word: string) {

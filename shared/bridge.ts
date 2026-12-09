@@ -1,6 +1,6 @@
 // The API the preload script exposes as window.canopy.
 import type { DetectedServer } from './devdetect'
-import type { AppInfo, AppMetrics, DayCommit, DaySession, GitSync, GitStatus, HistorySession, HookEvent, Persisted, GhAccounts, GhAlert, GhDispatchable, GhDone, GhProblem, GhPull, GhPullDetail, GhRateLimit, GhRepoInfo, GhRun, GhRunDetail, GhWorld, PlanUsage, RepoInfo, ReviewRequest, UpdateState, UsageUpdate, ShellInfo, ShellKind, SshHost, SshFileResult, SshPuttyResult, SshTabbyResult } from './types'
+import type { AppInfo, AppMetrics, DayCommit, DeployApproval, DaySession, GitSync, GitStatus, HistorySession, HookEvent, Persisted, GhAccounts, GhAlert, GhDispatchable, GhDone, GhProblem, GhPull, GhPullDetail, GhRateLimit, GhRepoInfo, GhRun, GhRunDetail, GhWorld, PlanUsage, RepoInfo, ReviewRequest, UpdateState, UsageUpdate, ShellInfo, ShellKind, SshHost, SshFileResult, SshPuttyResult, SshTabbyResult } from './types'
 import type { AgentCall, AgentReply } from './agenttools'
 import type { AwsBookmark, AwsCtx, AwsDone, AwsEnrolment, AwsLockState, AwsProfile, AwsRegionStatus, AwsResult, AwsSearchItem, AwsState, AwsTerm, AwsWorld, CdApp, CdDeployment, CdGroup, CfDistribution, CfInvalidation, EbEnv, EbEvent, EbVersion, EcResource, EcServiceUpdate, EcUpdateAction, Ec2Instance, LogEvent, LogGroup, LogStream, LogTailMsg, RdsInstance, S3Bucket, S3Entry, ShFinding, ShFindingsQuery, ShInsight, ShInsightResult, SsmParam, SsmParamValue, SsmParamVersion } from './aws'
 
@@ -214,6 +214,10 @@ export interface CanopyApi {
     world(folders: string[], hidden: string[]): Promise<GhWorld>
     /** GitHub HQ's last good read, saved on disk, or null before the first. */
     cachedWorld(): Promise<GhWorld | null>
+    /** Deployments held for the user's approval, in the repos behind these folders and the user's most active, less the hidden ones. */
+    approvals(folders: string[], hidden: string[]): Promise<{ ok: boolean; approvals: DeployApproval[]; error?: string; problem?: GhProblem }>
+    /** Approves or rejects a held run's deployment to these environments. */
+    approveDeploy(repo: string, runId: number, envIds: number[], approve: boolean, comment: string): Promise<GhDone>
     /** Every workflow run in these repos from the last week. */
     runs(repos: string[]): Promise<GhRun[]>
     /** What is left of the hour's GitHub API allowance; asking doesn't use any. */

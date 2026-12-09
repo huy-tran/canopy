@@ -2,7 +2,7 @@
 import { ghCache, handle, store } from '../context'
 import { ghAccounts, setProjectAccounts, switchAccount } from '../services/ghaccounts'
 import {
-  allRepos, branches, cancelRun, createPull, dispatchables, githubRepoOf, githubWorld, mergePull, pullDetail, pullDiff, rateLimit, rerunRun, reviewPull, reviewRequests, runDetail, runLog, runWorkflow, searchPulls, securityAlerts, workflowRuns,
+  allRepos, branches, cancelRun, createPull, deployApprovals, dispatchables, reviewDeploy, githubRepoOf, githubWorld, mergePull, pullDetail, pullDiff, rateLimit, rerunRun, reviewPull, reviewRequests, runDetail, runLog, runWorkflow, searchPulls, securityAlerts, workflowRuns,
 } from '../services/github'
 
 /** The GitHub HQ data last written to the cache, to skip rewriting it unchanged. */
@@ -54,6 +54,8 @@ export function registerGithubIpc() {
     const a = await ghAccounts()
     return a.active && w.account !== a.active ? null : w
   })
+  handle('gh:approvals', withAccounts((folders: string[], hidden: string[]) => deployApprovals(folders || [], hidden || [])))
+  handle('gh:approveDeploy', withAccounts((repo: string, runId: number, envIds: number[], approve: boolean, comment: string) => reviewDeploy(repo, runId, envIds, !!approve, comment)))
   handle('gh:runs', withAccounts((repos: string[]) => workflowRuns(repos)))
   handle('gh:rateLimit', () => rateLimit())
   handle('gh:search', withAccounts((filter: string) => searchPulls(filter)))

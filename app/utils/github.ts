@@ -16,6 +16,8 @@ export const SEV_DOT: Record<GhAlert['severity'], string> = { critical: '#ff4d4f
 
 /** The notification id for review requests: clicking one opens the GitHub window (on a PR after a "|"). */
 export const GH_NOTIFY = 'github'
+/** What follows the "|" in a notification about held deployments: clicking opens the Approvals section instead of a PR. */
+export const GH_APPROVALS = 'approvals'
 
 /** "acme/web" -> "web". */
 export const repoShort = (repo: string) => repo.split('/').pop() || repo

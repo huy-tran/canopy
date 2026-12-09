@@ -7,7 +7,7 @@ import { accountFor, envFor, ghAccounts, learnAccount, loginFor } from './ghacco
 import { load as loadYaml } from 'js-yaml'
 import { errMessage } from '../../shared/errors'
 import type {
-  GhAlert, GhDispatchable, GhDone, GhRateLimit, GhProblem, GhPull, GhPullDetail, GhRepo, GhRepoInfo, GhRun, GhRunDetail, GhWorkflowInput, GhWorld, ReviewRequest,
+  DeployApproval, GhAlert, GhDispatchable, GhDone, GhRateLimit, GhProblem, GhPull, GhPullDetail, GhRepo, GhRepoInfo, GhRun, GhRunDetail, GhWorkflowInput, GhWorld, ReviewRequest,
 } from '../../shared/types'
 
 interface SearchHit {
@@ -226,6 +226,54 @@ export async function workflowRuns(repos: string[]): Promise<GhRun[]> {
   })
   const live = (r: GhRun) => r.state === 'running' || r.state === 'queued'
   return lists.flat().sort((a, b) => Number(live(b)) - Number(live(a)) || b.startedAt - a.startedAt).slice(0, MAX_RUNS)
+}
+
+/**
+ * Deployments held for the user's approval: runs waiting on a protected environment whose required reviewers include
+ * the signed-in account. Looks at the same repos as GitHub HQ (the Canopy projects' and the user's most active, less the hidden).
+ * A repo that can't be read, or has no such run, is left out.
+ */
+export async function deployApprovals(folders: string[], hidden: string[]): Promise<{ ok: boolean; approvals: DeployApproval[]; error?: string; problem?: GhProblem }> {
+  const skip = new Set(hidden.map(n => n.toLowerCase()))
+  const active = await runGh(['api', `/user/repos?sort=pushed&per_page=${Math.min(100, MAX_REPOS + skip.size)}&affiliation=owner,collaborator,organization_member`, '--jq', '[.[] | .full_name]'])
+  if (active.err) return { ok: false, approvals: [], error: active.stderr || active.err.message, problem: problemOf(active.err, active.stderr) }
+  const account = (await ghAccounts()).active
+  const listed = JSON.parse(active.out || '[]') as string[]
+  for (const n of listed) learnAccount(n, account)
+  const mine = (await Promise.all(folders.map(githubRepoOf))).filter((n): n is string => !!n)
+  const seen = new Set(skip)
+  const names: string[] = []
+  for (const n of [...mine, ...listed]) {
+    if (seen.has(n.toLowerCase())) continue
+    seen.add(n.toLowerCase())
+    names.push(n)
+  }
+  const lists = await pool(names.slice(0, MAX_REPOS).filter(isRepo), 6, async (repo): Promise<DeployApproval[]> => {
+    const r = await runGh(['api', `/repos/${repo}/actions/runs?status=waiting&per_page=20`, '--jq', '[.workflow_runs[] | {id, name, head_branch, html_url, created_at, display_title}]'], { repo })
+    if (r.err) return []
+    try {
+      const runs = JSON.parse(r.out) as any[]
+      const found = await Promise.all(runs.map(async (w): Promise<DeployApproval[]> => {
+        const p = await runGh(['api', `/repos/${repo}/actions/runs/${w.id}/pending_deployments`, '--jq', '[.[] | select(.current_user_can_approve) | {id: .environment.id, name: .environment.name}]'], { repo })
+        if (p.err) return []
+        const environments = JSON.parse(p.out || '[]') as { id: number; name: string }[]
+        if (!environments.length) return []
+        return [{ repo, runId: w.id, runUrl: w.html_url, workflow: w.name || '', title: w.display_title || '', branch: w.head_branch || '', environments, createdAt: Date.parse(w.created_at) || 0 }]
+      }))
+      return found.flat()
+    } catch {
+      return []
+    }
+  })
+  return { ok: true, approvals: lists.flat().sort((a, b) => a.createdAt - b.createdAt) }
+}
+
+/** Approves or rejects a held run's deployment to these environments, with an optional comment. */
+export async function reviewDeploy(repo: string, runId: number, envIds: number[], approve: boolean, comment: string): Promise<GhDone> {
+  const bad = unsafe(() => safeRepo(repo), () => safeId(runId), () => { if (!Array.isArray(envIds) || !envIds.length) throw new Error('No environment'); envIds.forEach(safeId) })
+  if (bad) return bad
+  const args = ['api', '--method', 'POST', `/repos/${repo}/actions/runs/${runId}/pending_deployments`, ...envIds.flatMap(id => ['-F', `environment_ids[]=${id}`]), '-f', `state=${approve ? 'approved' : 'rejected'}`, '-f', `comment=${String(comment || '').slice(0, 2000)}`]
+  return done(await runGh(args, { repo }))
 }
 
 /**

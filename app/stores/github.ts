@@ -1,9 +1,9 @@
 import { defineStore } from 'pinia'
 import type { GhAlert, GhPull, GhRepoInfo, GhRun } from '#shared/types'
 
-export type GhTab = 'reviews' | 'mine' | 'repos' | 'runs' | 'security'
+export type GhTab = 'reviews' | 'approvals' | 'mine' | 'repos' | 'runs' | 'security'
 /** The sections in the order the sidebar lists them. */
-export const GH_TABS: GhTab[] = ['reviews', 'mine', 'repos', 'runs', 'security']
+export const GH_TABS: GhTab[] = ['reviews', 'approvals', 'mine', 'repos', 'runs', 'security']
 
 /**
  * The GitHub view's screens: which one is open (a list, a repo, a PR or a run) and the lists they
@@ -94,11 +94,14 @@ export const useGithubStore = defineStore('github', () => {
   /** Reads a tab's list; a list already read shows straight away while it refreshes. */
   async function load(t: GhTab, force = false) {
     if (busy.value[t]) return
-    const have = { reviews: reviews.value, mine: mine.value, repos: repoList.value, runs: runs.value, security: alerts.value }[t]
+    const have = { reviews: reviews.value, approvals: null, mine: mine.value, repos: repoList.value, runs: runs.value, security: alerts.value }[t]
     if (have && !force && t !== 'reviews') return
     busy.value = { ...busy.value, [t]: true }
     try {
-      if (t === 'reviews' || t === 'mine') {
+      if (t === 'approvals') {
+        // Held deployments are read with the review requests, which also keep the badge in step.
+        await R.poll()
+      } else if (t === 'reviews' || t === 'mine') {
         const r = await api.gh.search(t === 'reviews' ? 'review-requested:@me' : 'author:@me')
         errors.value = { ...errors.value, [t]: r.ok ? '' : r.error }
         if (r.ok) {

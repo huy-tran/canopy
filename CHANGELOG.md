@@ -4,6 +4,8 @@ All notable changes to Canopy are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+- Canopy tells you when a deployment is held for your approval, such as a release waiting on the production environment. It checks every 5 minutes, counts them on the GitHub button, and reminds you while any are left. The GitHub window has a new Approvals section to approve or reject each one, with an optional comment. Turn the notification off in Settings > Notifications.
+
 ## [0.35.1] - 2026-11-26
 
 - Pasting several lines into an EC2 SSM shell now types them a line at a time, so none are dropped or garbled.
