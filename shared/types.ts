@@ -222,6 +222,21 @@ export interface DeployApproval {
   createdAt: number
 }
 
+/** A thread in GitHub's notifications inbox. */
+export interface GhNotification {
+  id: string
+  repo: string
+  title: string
+  /** What it is about, as GitHub names it: PullRequest, Issue, Release, Discussion, CheckSuite, Commit and so on. */
+  type: string
+  /** Why it was sent, as GitHub names it: review_requested, mention, assign, subscribed and so on. */
+  reason: string
+  unread: boolean
+  updatedAt: number
+  /** The page on github.com: the pull request, issue or commit itself, else the repo's page for that kind. */
+  url: string
+}
+
 /** An open Dependabot alert. */
 export interface GhAlert {
   repo: string

@@ -4,6 +4,9 @@ All notable changes to Canopy are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+- The GitHub window has a new Inbox section: your GitHub notifications, with the unread count in the sidebar. A pull request opens in the window, anything else on github.com. Mark a thread read (`Shift+I`) or done (`E`), unsubscribe from it (`Shift+M`), show read threads too (`U`), or mark everything read. It refreshes every minute while it is open.
+- Inbox, Review requests and My pull requests show the active gh account only, where review requests used to be joined across every signed-in account. Review notifications and the count on the GitHub button follow the active account too. Switch accounts from the chip in the GitHub window's title bar.
+
 ## [0.36.0] - 2026-12-09
 
 - Canopy tells you when a deployment is held for your approval, such as a release waiting on the production environment. It checks every 5 minutes, counts them on the GitHub button, and reminds you while any are left. The GitHub window has a new Approvals section to approve or reject each one, with an optional comment. Turn the notification off in Settings > Notifications.

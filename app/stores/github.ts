@@ -1,9 +1,9 @@
 import { defineStore } from 'pinia'
-import type { GhAlert, GhPull, GhRepoInfo, GhRun } from '#shared/types'
+import type { GhAlert, GhNotification, GhPull, GhRepoInfo, GhRun } from '#shared/types'
 
-export type GhTab = 'reviews' | 'approvals' | 'mine' | 'repos' | 'runs' | 'security'
+export type GhTab = 'inbox' | 'reviews' | 'approvals' | 'mine' | 'repos' | 'runs' | 'security'
 /** The sections in the order the sidebar lists them. */
-export const GH_TABS: GhTab[] = ['reviews', 'approvals', 'mine', 'repos', 'runs', 'security']
+export const GH_TABS: GhTab[] = ['inbox', 'reviews', 'approvals', 'mine', 'repos', 'runs', 'security']
 
 /**
  * The GitHub view's screens: which one is open (a list, a repo, a PR or a run) and the lists they
@@ -11,6 +11,7 @@ export const GH_TABS: GhTab[] = ['reviews', 'approvals', 'mine', 'repos', 'runs'
  * projects' repos and the user's most active. Repos lists every repo the user can reach, hidden ones
  * included so they can be shown again. Hidden repos stay out of the user's own PRs and the alerts,
  * but never out of review requests: someone asking for a review always gets through.
+ * The inbox, review requests and the user's own PRs are the active gh account's only.
  */
 export const useGithubStore = defineStore('github', () => {
   const GW = useGhWorldStore()
@@ -25,6 +26,13 @@ export const useGithubStore = defineStore('github', () => {
   const pr = ref<string | null>(null)
   const run = ref<{ repo: string; id: number } | null>(null)
 
+  /** The notifications inbox as last read, and whether read threads are shown beside the unread ones. */
+  const inbox = ref<GhNotification[] | null>(null)
+  const inboxAll = ref(false)
+  /** GitHub has more threads than the page that was read, so the unread count is a floor. */
+  const inboxMore = ref(false)
+  const unread = computed(() => inbox.value?.filter(n => n.unread).length ?? 0)
+  const unreadLabel = computed(() => (unread.value ? `${unread.value}${inboxMore.value ? '+' : ''}` : ''))
   const reviews = ref<GhPull[] | null>(null)
   const mineAll = ref<GhPull[] | null>(null)
   const mine = computed(() => mineAll.value?.filter(p => !GW.isHidden(p.repo)) ?? null)
@@ -94,11 +102,20 @@ export const useGithubStore = defineStore('github', () => {
   /** Reads a tab's list; a list already read shows straight away while it refreshes. */
   async function load(t: GhTab, force = false) {
     if (busy.value[t]) return
-    const have = { reviews: reviews.value, approvals: null, mine: mine.value, repos: repoList.value, runs: runs.value, security: alerts.value }[t]
-    if (have && !force && t !== 'reviews') return
+    const have = { inbox: inbox.value, reviews: reviews.value, approvals: null, mine: mine.value, repos: repoList.value, runs: runs.value, security: alerts.value }[t]
+    if (have && !force && t !== 'reviews' && t !== 'inbox') return
     busy.value = { ...busy.value, [t]: true }
     try {
-      if (t === 'approvals') {
+      if (t === 'inbox') {
+        const all = inboxAll.value
+        const r = await api.gh.inbox(all)
+        errors.value = { ...errors.value, inbox: r.ok ? '' : r.error }
+        // A read that the unread/all switch overtook is dropped; the switch reads again.
+        if (r.ok && all === inboxAll.value) {
+          inbox.value = r.items
+          inboxMore.value = !!r.more
+        }
+      } else if (t === 'approvals') {
         // Held deployments are read with the review requests, which also keep the badge in step.
         await R.poll()
       } else if (t === 'reviews' || t === 'mine') {
@@ -136,11 +153,53 @@ export const useGithubStore = defineStore('github', () => {
       : { title: `Showing ${name} again`, body: 'It’s back in GitHub HQ and the GitHub window.' })
   }
 
+  /** Shows the read threads too, or only the unread ones again. */
+  async function toggleInboxAll() {
+    inboxAll.value = !inboxAll.value
+    // A read already under way was for the other setting: wait for it, then read for this one.
+    while (busy.value.inbox) await new Promise(r => setTimeout(r, 50))
+    await load('inbox', true)
+  }
+
+  /**
+   * Marks a thread read or done, or unsubscribes from it. The list changes straight away; if GitHub
+   * refuses, it is read again and the reason returned.
+   */
+  async function inboxAct(n: GhNotification, act: 'read' | 'done' | 'unsubscribe'): Promise<string | null> {
+    if (!inbox.value) return null
+    inbox.value = act === 'read' ? inbox.value.map(x => (x.id === n.id ? { ...x, unread: false } : x)) : inbox.value.filter(x => x.id !== n.id)
+    const r = await api.gh.inboxAct(n.id, act)
+    if (r.ok) return null
+    load('inbox', true)
+    return r.error || 'GitHub refused.'
+  }
+
+  async function inboxReadAll(): Promise<string | null> {
+    const r = await api.gh.inboxReadAll()
+    if (!r.ok) return r.error || 'GitHub refused.'
+    inbox.value = inbox.value?.map(x => ({ ...x, unread: false })) ?? null
+    return null
+  }
+
+  /** gh's active account changed: everything read as the old one goes, and the open section is read again. */
+  function switched() {
+    inbox.value = null
+    reviews.value = null
+    mineAll.value = null
+    repoList.value = null
+    alertsAll.value = null
+    repo.value = null
+    pr.value = null
+    run.value = null
+    load(tab.value, true)
+    if (tab.value !== 'inbox') load('inbox')
+  }
+
   /** After approving, merging and the like: the lists that may have changed. */
   function changed() {
     load('reviews', true)
     if (mine.value) load('mine', true)
   }
 
-  return { tab, pane, repo, pr, run, reviews, mine, repoList, runs, alerts, busy, errors, dispatch, go, step, openRepo, openPull, openRun, back, load, changed, toggleHidden }
+  return { tab, pane, repo, pr, run, inbox, inboxAll, unread, unreadLabel, toggleInboxAll, inboxAct, inboxReadAll, switched, reviews, mine, repoList, runs, alerts, busy, errors, dispatch, go, step, openRepo, openPull, openRun, back, load, changed, toggleHidden }
 })

@@ -2,7 +2,7 @@
 import { ghCache, handle, store } from '../context'
 import { ghAccounts, setProjectAccounts, switchAccount } from '../services/ghaccounts'
 import {
-  allRepos, branches, cancelRun, createPull, deployApprovals, dispatchables, reviewDeploy, githubRepoOf, githubWorld, mergePull, pullDetail, pullDiff, rateLimit, rerunRun, reviewPull, reviewRequests, runDetail, runLog, runWorkflow, searchPulls, securityAlerts, workflowRuns,
+  allRepos, branches, cancelRun, createPull, deployApprovals, dispatchables, reviewDeploy, githubRepoOf, githubWorld, inbox, inboxAct, inboxReadAll, mergePull, pullDetail, pullDiff, rateLimit, rerunRun, reviewPull, reviewRequests, runDetail, runLog, runWorkflow, searchPulls, securityAlerts, workflowRuns,
 } from '../services/github'
 
 /** The GitHub HQ data last written to the cache, to skip rewriting it unchanged. */
@@ -70,6 +70,9 @@ export function registerGithubIpc() {
   handle('gh:cancel', withAccounts((repo: string, id: number) => cancelRun(repo, id)))
   handle('gh:alerts', withAccounts((repos: string[]) => securityAlerts(repos)))
   handle('gh:repos', () => allRepos())
+  handle('gh:inbox', (all: boolean) => inbox(!!all))
+  handle('gh:inboxAct', (id: string, act: 'read' | 'done' | 'unsubscribe') => inboxAct(id, act))
+  handle('gh:inboxReadAll', () => inboxReadAll())
   handle('gh:dispatchables', withAccounts((repo: string, ref?: string) => dispatchables(repo, ref)))
   handle('gh:branches', withAccounts((repo: string) => branches(repo)))
   handle('gh:runWorkflow', withAccounts((repo: string, id: number, ref: string, inputs: Record<string, string>) => runWorkflow(repo, id, ref, inputs)))

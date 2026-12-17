@@ -15,7 +15,8 @@ const NAV = computed(() => {
   const severe = G.alerts
     ? G.alerts.filter(a => a.severity === 'critical').length
     : (GW.world?.repos || []).reduce((n, r) => n + (r.alerts?.critical || 0), 0)
-  const items: { id: GhTab; label: string; icon: string; count?: number; hot?: boolean }[] = [
+  const items: { id: GhTab; label: string; icon: string; count?: number | string; hot?: boolean }[] = [
+    { id: 'inbox', label: 'Inbox', icon: 'i-hugeicons-inbox', count: G.unreadLabel || undefined, hot: true },
     { id: 'reviews', label: 'Review requests', icon: 'i-hugeicons-user-check-01', count: G.reviews?.length ?? R.prs.length, hot: true },
     { id: 'approvals', label: 'Approvals', icon: 'i-hugeicons-rocket-02', count: R.approvals.length || undefined, hot: true },
     { id: 'mine', label: 'My pull requests', icon: 'i-hugeicons-git-pull-request', count: G.mine?.length },
@@ -42,6 +43,8 @@ async function checkAgain() {
 onMounted(() => {
   GW.start()
   G.load(G.tab)
+  // For the unread count in the sidebar.
+  if (G.tab !== 'inbox') G.load('inbox')
 })
 
 onBeforeUnmount(() => GW.stop())
@@ -89,6 +92,7 @@ onBeforeUnmount(() => GW.stop())
     <GhRunDetail v-else-if="G.run" :id="G.run.id" :key="`${G.run.repo}#${G.run.id}`" :repo="G.run.repo" />
     <!-- Back from a PR or run opened here returns to the repo, read again. -->
     <GhRepoDetail v-else-if="G.repo" :key="G.repo" :name="G.repo" />
+    <GhInbox v-else-if="G.tab === 'inbox'" />
     <GhApprovals v-else-if="G.tab === 'approvals'" />
     <GhRepoList v-else-if="G.tab === 'repos'" />
     <GhPullList

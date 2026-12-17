@@ -7,7 +7,7 @@ import { accountFor, envFor, ghAccounts, learnAccount, loginFor } from './ghacco
 import { load as loadYaml } from 'js-yaml'
 import { errMessage } from '../../shared/errors'
 import type {
-  DeployApproval, GhAlert, GhDispatchable, GhDone, GhRateLimit, GhProblem, GhPull, GhPullDetail, GhRepo, GhRepoInfo, GhRun, GhRunDetail, GhWorkflowInput, GhWorld, ReviewRequest,
+  DeployApproval, GhAlert, GhDispatchable, GhDone, GhNotification, GhRateLimit, GhProblem, GhPull, GhPullDetail, GhRepo, GhRepoInfo, GhRun, GhRunDetail, GhWorkflowInput, GhWorld, ReviewRequest,
 } from '../../shared/types'
 
 interface SearchHit {
@@ -45,32 +45,16 @@ function reviewRequestsAs(env: NodeJS.ProcessEnv | undefined): Promise<Reviews> 
   })
 }
 
-/** The accounts a search for "mine" covers: every one signed in, or just gh's own when it can't list them. */
-async function everyAccount(): Promise<string[]> {
-  const a = await ghAccounts()
-  return a.list.length ? a.list : ['']
-}
-
 /**
- * Open, non-draft PRs where the user (or one of their teams) is a requested reviewer, for every account gh is signed in with.
- * It works when any account answers; an account that fails is left out.
+ * Open, non-draft PRs where the user (or one of their teams) is a requested reviewer, as gh's active account only:
+ * the other signed-in accounts are left out until one is switched to.
  */
 export async function reviewRequests(): Promise<Reviews> {
-  const logins = await everyAccount()
-  const results = await Promise.all(logins.map(async login => ({ login, r: await reviewRequestsAs(await envFor(login)) })))
-  const good = results.filter(x => x.r.ok)
-  if (!good.length) return results[0]!.r
-  const seen = new Set<string>()
-  const prs: ReviewRequest[] = []
-  for (const { login, r } of good) {
-    for (const pr of r.prs) {
-      learnAccount(pr.repo, login)
-      if (seen.has(pr.url)) continue
-      seen.add(pr.url)
-      prs.push(pr)
-    }
-  }
-  return { ok: true, prs: prs.sort((x, y) => y.createdAt - x.createdAt) }
+  const r = await reviewRequestsAs(undefined)
+  if (!r.ok) return r
+  const { active } = await ghAccounts()
+  for (const pr of r.prs) learnAccount(pr.repo, active)
+  return { ok: true, prs: r.prs.sort((x, y) => y.createdAt - x.createdAt) }
 }
 
 /** owner/name from a pull request link. */
@@ -342,13 +326,9 @@ const SEARCH_QUERY = `query($q: String!) { search(query: $q, type: ISSUE, first:
 
 /** Open PRs from a GitHub search, such as `review-requested:@me` or `author:@me`, with their review and checks. */
 export async function searchPulls(filter: string): Promise<{ ok: boolean; pulls: GhPull[]; error?: string; problem?: GhProblem }> {
-  // "@me" is a different person for each account, so each is asked.
-  const results = await Promise.all((await everyAccount()).map(login => searchPullsAs(filter, login)))
-  const good = results.filter(r => r.ok)
-  if (!good.length) return results[0]!
-  const seen = new Set<string>()
-  const pulls = good.flatMap(r => r.pulls).filter(p => !seen.has(p.url) && !!seen.add(p.url)).sort((a, b) => b.createdAt - a.createdAt)
-  return { ok: true, pulls }
+  // "@me" is gh's active account: the other signed-in accounts are left out until one is switched to.
+  const r = await searchPullsAs(filter, (await ghAccounts()).active)
+  return r.ok ? { ok: true, pulls: r.pulls.sort((a, b) => b.createdAt - a.createdAt) } : r
 }
 
 async function searchPullsAs(filter: string, login: string): Promise<{ ok: boolean; pulls: GhPull[]; error?: string; problem?: GhProblem }> {
@@ -538,6 +518,64 @@ export async function allRepos(): Promise<{ ok: boolean; repos: GhRepoInfo[]; er
   } catch (e: any) {
     return { ok: false, repos: [], error: errMessage(e), problem: 'other' }
   }
+}
+
+// ---------------------------------------------------------------- the inbox
+
+/** The most threads one read of the inbox returns: one page, which GitHub caps at 50. */
+const INBOX_MAX = 50
+// One thread per line.
+const INBOX_JQ = '.[] | {id, unread, reason, updated: .updated_at, title: .subject.title, type: .subject.type, api: .subject.url, repo: .repository.full_name}'
+
+/**
+ * The page on github.com a notification is about, from the API link GitHub gives for it. Releases, discussions,
+ * workflow runs and alerts come with no link of their own (or one by id), so they go to the repo's page for them.
+ */
+export function notificationUrl(repo: string, type: string, api: string | null | undefined): string {
+  const base = `https://github.com/${repo}`
+  const m = (api || '').match(/\/repos\/[^/]+\/[^/]+\/(pulls|issues|commits)\/([\w.-]+)$/)
+  if (m) return `${base}/${{ pulls: 'pull', issues: 'issues', commits: 'commit' }[m[1] as 'pulls' | 'issues' | 'commits']}/${m[2]}`
+  const page: Record<string, string> = {
+    PullRequest: '/pulls', Issue: '/issues', Release: '/releases', Discussion: '/discussions', CheckSuite: '/actions', WorkflowRun: '/actions',
+    RepositoryVulnerabilityAlert: '/security/dependabot', RepositoryDependabotAlertsThread: '/security/dependabot', RepositoryInvitation: '/invitations',
+  }
+  return base + (page[type] || '')
+}
+
+/**
+ * GitHub's notifications inbox for gh's active account, the latest first: the unread threads, or with `all` the read
+ * ones that haven't been marked done as well. Only ever the active account's, never the other signed-in ones'.
+ */
+export async function inbox(all: boolean): Promise<{ ok: boolean; items: GhNotification[]; more?: boolean; error?: string; problem?: GhProblem }> {
+  const r = await runGh(['api', `/notifications?per_page=${INBOX_MAX}${all ? '&all=true' : ''}`, '--jq', INBOX_JQ])
+  if (r.err) return { ok: false, items: [], error: r.stderr || r.err.message, problem: problemOf(r.err, r.stderr) }
+  try {
+    const items = r.out.split('\n').filter(l => l.trim()).map(l => JSON.parse(l)).filter(x => isRepo(x.repo)).map((x): GhNotification => ({
+      id: String(x.id), repo: x.repo, title: x.title || '', type: x.type || '', reason: x.reason || '', unread: !!x.unread,
+      updatedAt: Date.parse(x.updated) || 0, url: notificationUrl(x.repo, x.type || '', x.api),
+    }))
+    return { ok: true, items: items.sort((a, b) => b.updatedAt - a.updatedAt), more: items.length >= INBOX_MAX }
+  } catch (e: any) {
+    return { ok: false, items: [], error: errMessage(e), problem: 'other' }
+  }
+}
+
+/** Marks a thread read, marks it done (out of the inbox), or stops its notifications and marks it done. */
+export async function inboxAct(id: string, act: 'read' | 'done' | 'unsubscribe'): Promise<GhDone> {
+  if (typeof id !== 'string' || !/^\d{1,20}$/.test(id)) return { ok: false, error: `Not a notification: ${String(id)}` }
+  const thread = `/notifications/threads/${id}`
+  if (act === 'read') return done(await runGh(['api', '--method', 'PATCH', thread]))
+  if (act === 'unsubscribe') {
+    // Ignoring the thread also holds for a watched repo, where only dropping the subscription would not.
+    const r = await runGh(['api', '--method', 'PUT', `${thread}/subscription`, '-F', 'ignored=true'])
+    if (r.err) return done(r)
+  } else if (act !== 'done') return { ok: false, error: 'Unknown action.' }
+  return done(await runGh(['api', '--method', 'DELETE', thread]))
+}
+
+/** Marks every notification of the active account read. */
+export async function inboxReadAll(): Promise<GhDone> {
+  return done(await runGh(['api', '--method', 'PUT', '/notifications', '-F', 'read=true']))
 }
 
 // ---------------------------------------------------------------- running a workflow by hand

@@ -25,7 +25,10 @@ const accountCount = computed(() => accounts.value.length)
 function loadAccount() {
   // Optional: a main process from before accounts has no such call until the app restarts.
   api.gh.accounts?.().then((a) => {
+    // Switched outside Canopy (`gh auth switch` in a terminal): what was read as the old account goes.
+    const was = account.value
     account.value = a?.active || ''
+    if (was && account.value && was !== account.value) G.switched()
     accounts.value = a?.list || []
   }).catch(() => {})
 }
@@ -42,8 +45,9 @@ async function switchTo(login: string) {
       return
     }
     ui.toast({ title: `Switched to ${login}`, body: 'gh now runs as this account.' })
+    account.value = login
     loadAccount()
-    await G.load(G.tab, true)
+    G.switched()
   } finally {
     switching.value = false
   }
