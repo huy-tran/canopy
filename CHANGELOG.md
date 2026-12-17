@@ -4,6 +4,8 @@ All notable changes to Canopy are listed here. Versions follow [Semantic Version
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-17
+
 - The GitHub window has a new Inbox section: your GitHub notifications, with the unread count in the sidebar. A pull request opens in the window, anything else on github.com. Mark a thread read (`Shift+I`) or done (`E`), unsubscribe from it (`Shift+M`), show read threads too (`U`), or mark everything read. It refreshes every minute while it is open.
 - Inbox, Review requests and My pull requests show the active gh account only, where review requests used to be joined across every signed-in account. Review notifications and the count on the GitHub button follow the active account too. Switch accounts from the chip in the GitHub window's title bar.
 
@@ -370,6 +372,7 @@ First release.
 - Command palette, rebindable shortcuts, light and dark themes, font and terminal settings.
 - Automatic updates from GitHub releases.
 
+[0.37.0]: https://github.com/huy-tran/canopy/releases/tag/v0.37.0
 [0.36.0]: https://github.com/huy-tran/canopy/releases/tag/v0.36.0
 [0.35.1]: https://github.com/huy-tran/canopy/releases/tag/v0.35.1
 [0.35.0]: https://github.com/huy-tran/canopy/releases/tag/v0.35.0
